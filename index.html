@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#152238">
+  <meta name="description" content="Жеке шығындарды есепке алу және бюджетті бақылау қолданбасы">
+  <title>Қаржы бақылауы</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <style>
+    :root { color-scheme: light; --bg:#f3f6fb; --panel:#fff; --ink:#172033; --muted:#69758a; --accent:#2864dc; --line:#e4e9f1; --danger:#c43d48; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--ink); }
+    .wrap { width:min(920px, calc(100% - 28px)); margin:32px auto; }
+    header { display:flex; justify-content:space-between; align-items:center; gap:14px; margin-bottom:22px; }
+    h1 { margin:0; font-size:clamp(25px,4vw,34px); letter-spacing:-.7px; }
+    .sub { color:var(--muted); margin:6px 0 0; }
+    button, input, select { font:inherit; }
+    button { cursor:pointer; border:0; border-radius:11px; padding:11px 15px; font-weight:650; }
+    .lang { background:#e7edfa; color:#234c9e; }
+    .panel { background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:20px; box-shadow:0 8px 28px #1522380a; margin-bottom:16px; }
+    .summary { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+    .stat-label { color:var(--muted); font-size:14px; }
+    .amount { font-size:clamp(24px,4vw,32px); font-weight:800; margin-top:5px; }
+    .form-grid { display:grid; grid-template-columns:1.4fr 1fr 1fr auto; gap:10px; align-items:end; }
+    label { display:block; font-size:13px; font-weight:650; color:var(--muted); margin-bottom:7px; }
+    input, select { width:100%; min-width:0; padding:12px; border:1px solid var(--line); border-radius:10px; background:#fff; color:var(--ink); }
+    input:focus,select:focus { outline:2px solid #b8ccff; border-color:var(--accent); }
+    .primary { background:var(--accent); color:#fff; }
+    h2 { margin:0 0 16px; font-size:19px; }
+    .list { display:grid; gap:9px; }
+    .item { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:13px; border:1px solid var(--line); border-radius:12px; }
+    .item-title { font-weight:700; overflow-wrap:anywhere; }
+    .meta { color:var(--muted); font-size:12px; margin-top:4px; }
+    .right { display:flex; align-items:center; gap:12px; }
+    .price { font-weight:800; white-space:nowrap; }
+    .remove { background:#fff0f0; color:var(--danger); padding:9px 11px; }
+    .empty { color:var(--muted); text-align:center; padding:22px 8px; }
+    .note { color:var(--muted); font-size:12px; line-height:1.5; margin:14px 2px 0; }
+    @media(max-width:700px) { .form-grid { grid-template-columns:1fr 1fr; } .form-grid .wide { grid-column:1/-1; } .form-grid button { width:100%; } }
+    @media(max-width:430px) { .summary { grid-template-columns:1fr; } .item { align-items:flex-start; } .right { flex-direction:column; align-items:flex-end; gap:7px; } }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <div>
+        <h1 id="app-title">Қаржы бақылауы</h1>
+        <p class="sub" id="subtitle">Жеке шығындарыңызды бір жерде бақылаңыз</p>
+      </div>
+      <button class="lang" id="language-toggle" type="button">Русский</button>
+    </header>
+
+    <section class="summary" aria-label="Қаржы қорытындысы">
+      <div class="panel">
+        <div class="stat-label" id="total-label">Жалпы шығын</div>
+        <div class="amount" id="total">0 ₸</div>
+      </div>
+      <div class="panel">
+        <div class="stat-label" id="count-label">Шығындар саны</div>
+        <div class="amount" id="count">0</div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2 id="form-heading">Шығын қосу</h2>
+      <form id="expense-form" class="form-grid">
+        <div class="wide">
+          <label for="expense-name" id="name-label">Шығын атауы</label>
+          <input id="expense-name" type="text" maxlength="70" required placeholder="Мысалы: Азық-түлік">
+        </div>
+        <div>
+          <label for="expense-amount" id="amount-label">Сомасы (₸)</label>
+          <input id="expense-amount" type="number" min="1" max="100000000" step="1" required placeholder="5000">
+        </div>
+        <div>
+          <label for="expense-category" id="category-label">Санат</label>
+          <select id="expense-category">
+            <option value="food" id="cat-food">Азық-түлік</option>
+            <option value="transport" id="cat-transport">Көлік</option>
+            <option value="study" id="cat-study">Оқу</option>
+            <option value="other" id="cat-other">Басқа</option>
+          </select>
+        </div>
+        <button class="primary" type="submit" id="add-button">Қосу</button>
+      </form>
+    </section>
+
+    <section class="panel">
+      <h2 id="list-heading">Шығындар тізімі</h2>
+      <div class="list" id="expense-list" aria-live="polite"></div>
+      <p class="note" id="storage-note">Деректер осы құрылғыда сақталады (localStorage). Сервермен синхрондау жоқ.</p>
+    </section>
+  </main>
+
+  <script>
+    const STORAGE_KEY = "pwa13-finance-expenses-v1";
+    const LANG_KEY = "pwa13-finance-language";
+    const translations = {
+      kk: {
+        title:"Қаржы бақылауы", subtitle:"Жеке шығындарыңызды бір жерде бақылаңыз",
+        total:"Жалпы шығын", count:"Шығындар саны", form:"Шығын қосу", name:"Шығын атауы",
+        amount:"Сомасы (₸)", category:"Санат", add:"Қосу", list:"Шығындар тізімі",
+        empty:"Әзірге шығындар жоқ.", remove:"Жою", stored:"Деректер осы құрылғыда сақталады (localStorage). Сервермен синхрондау жоқ.",
+        invalidName:"Шығын атауын енгізіңіз.", invalidAmount:"Соманы 1 теңгеден жоғары енгізіңіз.",
+        food:"Азық-түлік", transport:"Көлік", study:"Оқу", other:"Басқа", date:"Қосылған күні",
+        language:"Русский"
+      },
+      ru: {
+        title:"Учёт финансов", subtitle:"Контролируйте личные расходы в одном месте",
+        total:"Общая сумма расходов", count:"Количество расходов", form:"Добавить расход", name:"Название расхода",
+        amount:"Сумма (₸)", category:"Категория", add:"Добавить", list:"Список расходов",
+        empty:"Расходов пока нет.", remove:"Удалить", stored:"Данные хранятся на этом устройстве (localStorage). Синхронизации с сервером нет.",
+        invalidName:"Введите название расхода.", invalidAmount:"Введите сумму больше 0 тенге.",
+        food:"Продукты", transport:"Транспорт", study:"Учёба", other:"Другое", date:"Дата добавления",
+        language:"Қазақша"
+      }
+    };
+    let language = localStorage.getItem(LANG_KEY) || "kk";
+    let expenses = loadExpenses();
+
+    function loadExpenses() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+        return Array.isArray(saved) ? saved.filter(x => x && typeof x.name === "string" && Number.isFinite(x.amount)) : [];
+      } catch { return []; }
+    }
+    function saveExpenses() { localStorage.setItem(STORAGE_KEY, JSON.stringify(expenses)); }
+    function money(value) { return new Intl.NumberFormat(language === "kk" ? "kk-KZ" : "ru-RU").format(value) + " ₸"; }
+    function categoryName(key) { return translations[language][key] || translations[language].other; }
+
+    function render() {
+      const t = translations[language];
+      document.documentElement.lang = language;
+      document.getElementById("app-title").textContent = t.title;
+      document.getElementById("subtitle").textContent = t.subtitle;
+      document.getElementById("total-label").textContent = t.total;
+      document.getElementById("count-label").textContent = t.count;
+      document.getElementById("form-heading").textContent = t.form;
+      document.getElementById("name-label").textContent = t.name;
+      document.getElementById("amount-label").textContent = t.amount;
+      document.getElementById("category-label").textContent = t.category;
+      document.getElementById("add-button").textContent = t.add;
+      document.getElementById("list-heading").textContent = t.list;
+      document.getElementById("storage-note").textContent = t.stored;
+      document.getElementById("language-toggle").textContent = t.language;
+      document.getElementById("expense-name").placeholder = language === "kk" ? "Мысалы: Азық-түлік" : "Например: Продукты";
+      document.getElementById("expense-amount").placeholder = language === "kk" ? "5000" : "5000";
+      ["food","transport","study","other"].forEach(key => {
+        document.getElementById("cat-" + key).textContent = t[key];
+      });
+      document.getElementById("total").textContent = money(expenses.reduce((sum, item) => sum + item.amount, 0));
+      document.getElementById("count").textContent = String(expenses.length);
+      const list = document.getElementById("expense-list");
+      list.replaceChildren();
+      if (!expenses.length) {
+        const empty = document.createElement("div");
+        empty.className = "empty";
+        empty.textContent = t.empty;
+        list.appendChild(empty);
+        return;
+      }
+      expenses.slice().reverse().forEach(item => {
+        const row = document.createElement("div"); row.className = "item";
+        const info = document.createElement("div");
+        const title = document.createElement("div"); title.className = "item-title"; title.textContent = item.name;
+        const meta = document.createElement("div"); meta.className = "meta";
+        const date = new Date(item.date);
+        meta.textContent = categoryName(item.category) + " · " + date.toLocaleDateString(language === "kk" ? "kk-KZ" : "ru-RU");
+        info.append(title, meta);
+        const right = document.createElement("div"); right.className = "right";
+        const price = document.createElement("span"); price.className = "price"; price.textContent = money(item.amount);
+        const remove = document.createElement("button"); remove.className = "remove"; remove.type = "button"; remove.textContent = t.remove;
+        remove.setAttribute("aria-label", t.remove + ": " + item.name);
+        remove.addEventListener("click", () => {
+          expenses = expenses.filter(expense => expense.id !== item.id);
+          saveExpenses(); render();
+        });
+        right.append(price, remove); row.append(info, right); list.appendChild(row);
+      });
+    }
+
+    document.getElementById("expense-form").addEventListener("submit", event => {
+      event.preventDefault();
+      const nameInput = document.getElementById("expense-name");
+      const amountInput = document.getElementById("expense-amount");
+      const name = nameInput.value.trim();
+      const amount = Number(amountInput.value);
+      const t = translations[language];
+      if (!name) { alert(t.invalidName); nameInput.focus(); return; }
+      if (!Number.isFinite(amount) || amount <= 0 || amount > 100000000) {
+        alert(t.invalidAmount); amountInput.focus(); return;
+      }
+      expenses.push({ id: Date.now().toString() + Math.random().toString(16).slice(2), name, amount, category:document.getElementById("expense-category").value, date:new Date().toISOString() });
+      saveExpenses(); event.target.reset(); render(); nameInput.focus();
+    });
+    document.getElementById("language-toggle").addEventListener("click", () => {
+      language = language === "kk" ? "ru" : "kk";
+      localStorage.setItem(LANG_KEY, language); render();
+    });
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(error => console.error("Service Worker:", error)));
+    }
+    render();
+  </script>
+</body>
+</html>

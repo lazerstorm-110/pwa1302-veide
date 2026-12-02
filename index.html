@@ -39,6 +39,25 @@
     .note { color:var(--muted); font-size:12px; line-height:1.5; margin:14px 2px 0; }
     @media(max-width:700px) { .form-grid { grid-template-columns:1fr 1fr; } .form-grid .wide { grid-column:1/-1; } .form-grid button { width:100%; } }
     @media(max-width:430px) { .summary { grid-template-columns:1fr; } .item { align-items:flex-start; } .right { flex-direction:column; align-items:flex-end; gap:7px; } }
+    .budget-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.budget-row input {
+  max-width: 220px;
+}
+.budget-status {
+  margin-top: 14px;
+  font-weight: 700;
+}
+.budget-warning {
+  color: #c43d48;
+}
+.budget-ok {
+  color: #16834a;
+}
   </style>
 </head>
 <body>
@@ -61,7 +80,19 @@
         <div class="amount" id="count">0</div>
       </div>
     </section>
-
+<section class="panel">
+  <h2 id="budget-heading">Айлық бюджетті бақылау</h2>
+  <div class="budget-row">
+    <label for="monthly-budget" id="budget-label">
+      Айлық бюджет (₸)
+    </label>
+    <input id="monthly-budget" type="number" min="1" value="100000">
+    <button class="primary" id="save-budget" type="button">
+      Сақтау
+    </button>
+  </div>
+  <div id="budget-status" class="budget-status"></div>
+</section>
     <section class="panel">
       <h2 id="form-heading">Шығын қосу</h2>
       <form id="expense-form" class="form-grid">
@@ -96,6 +127,8 @@
   <script>
     const STORAGE_KEY = "pwa13-finance-expenses-v1";
     const LANG_KEY = "pwa13-finance-language";
+    const BUDGET_KEY = "pwa13-monthly-budget";
+let monthlyBudget = Number(localStorage.getItem(BUDGET_KEY)) || 100000;
     const translations = {
       kk: {
         title:"Қаржы бақылауы", subtitle:"Жеке шығындарыңызды бір жерде бақылаңыз",
@@ -104,6 +137,11 @@
         empty:"Әзірге шығындар жоқ.", remove:"Жою", stored:"Деректер осы құрылғыда сақталады (localStorage). Сервермен синхрондау жоқ.",
         invalidName:"Шығын атауын енгізіңіз.", invalidAmount:"Соманы 1 теңгеден жоғары енгізіңіз.",
         food:"Азық-түлік", transport:"Көлік", study:"Оқу", other:"Басқа", date:"Қосылған күні",
+        budgetHeading:"Айлық бюджетті бақылау",
+budgetLabel:"Айлық бюджет (₸)",
+saveBudget:"Сақтау",
+budgetExceeded:"Назар аударыңыз! Бюджет асырылды: ",
+budgetRemaining:"Қалған бюджет: ",
         language:"Русский"
       },
       ru: {
@@ -113,6 +151,11 @@
         empty:"Расходов пока нет.", remove:"Удалить", stored:"Данные хранятся на этом устройстве (localStorage). Синхронизации с сервером нет.",
         invalidName:"Введите название расхода.", invalidAmount:"Введите сумму больше 0 тенге.",
         food:"Продукты", transport:"Транспорт", study:"Учёба", other:"Другое", date:"Дата добавления",
+        budgetHeading:"Контроль месячного бюджета",
+budgetLabel:"Месячный бюджет (₸)",
+saveBudget:"Сохранить бюджет",
+budgetExceeded:"Внимание! Бюджет превышен на ",
+budgetRemaining:"Остаток бюджета: ",
         language:"Қазақша"
       }
     };
@@ -143,6 +186,31 @@
       document.getElementById("add-button").textContent = t.add;
       document.getElementById("list-heading").textContent = t.list;
       document.getElementById("storage-note").textContent = t.stored;
+      document.getElementById("budget-heading").textContent = t.budgetHeading;
+document.getElementById("budget-label").textContent = t.budgetLabel;
+document.getElementById("save-budget").textContent = t.saveBudget;
+document.getElementById("monthly-budget").value = monthlyBudget;
+
+const now = new Date();
+
+const monthlyExpenses = expenses
+  .filter(item => {
+    const date = new Date(item.date);
+    return date.getMonth() === now.getMonth() &&
+           date.getFullYear() === now.getFullYear();
+  })
+  .reduce((sum, item) => sum + item.amount, 0);
+
+const difference = monthlyBudget - monthlyExpenses;
+const status = document.getElementById("budget-status");
+
+if (difference < 0) {
+  status.textContent = t.budgetExceeded + money(Math.abs(difference));
+  status.className = "budget-status budget-warning";
+} else {
+  status.textContent = t.budgetRemaining + money(difference);
+  status.className = "budget-status budget-ok";
+}
       document.getElementById("language-toggle").textContent = t.language;
       document.getElementById("expense-name").placeholder = language === "kk" ? "Мысалы: Азық-түлік" : "Например: Продукты";
       document.getElementById("expense-amount").placeholder = language === "kk" ? "5000" : "5000";
@@ -198,6 +266,20 @@
       language = language === "kk" ? "ru" : "kk";
       localStorage.setItem(LANG_KEY, language); render();
     });
+    document.getElementById("save-budget").addEventListener("click", () => {
+  const value = Number(document.getElementById("monthly-budget").value);
+
+  if (!Number.isFinite(value) || value <= 0) {
+    alert(language === "kk"
+      ? "Бюджетті дұрыс енгізіңіз."
+      : "Введите корректный бюджет.");
+    return;
+  }
+
+  monthlyBudget = value;
+  localStorage.setItem(BUDGET_KEY, String(monthlyBudget));
+  render();
+});
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(error => console.error("Service Worker:", error)));
     }
